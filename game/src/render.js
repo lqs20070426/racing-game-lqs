@@ -12,6 +12,7 @@ import { CAMERA, CAR, LAPS, TRACK_HALF, TRACK_WIDTH, WORLD } from './config.js';
 import { CENTRELINE, decorations, pointAt, startLine } from './track.js';
 import { createRandom } from './random.js';
 import { formatTime, positionOf, raceOrder } from './car.js';
+import { DUST } from './particles.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_COUNTDOWN = 'countdown';
@@ -279,6 +280,12 @@ function drawCar(ctx, car) {
   ctx.fillStyle = '#ffe9a8';
   ctx.fillRect(length / 2 - 3, -width / 2 + 2, 3, 5);
   ctx.fillRect(length / 2 - 3, width / 2 - 7, 3, 5);
+  // Brake lights: two red glows at the tail while the driver is braking.
+  if (car.braking) {
+    ctx.fillStyle = '#ff2e2e';
+    ctx.fillRect(-length / 2 - 2, -width / 2 + 1, 4, 6);
+    ctx.fillRect(-length / 2 - 2, width / 2 - 7, 4, 6);
+  }
   // Number on the roof, so the cars tell apart at a glance.
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 11px Arial, sans-serif';
@@ -350,6 +357,45 @@ export function createRenderer(canvas) {
         ctx.stroke();
       }
     }
+    ctx.restore();
+  }
+
+  /** Bottom-left: the running order with the gap to the car ahead, so a
+   * screenshot shows the field is a race and not a parade. */
+  function drawStandings(race) {
+    const order = raceOrder(race.cars);
+    const panelW = 216;
+    const rowH = 26;
+    const panelH = 34 + order.length * rowH;
+    const x0 = 16;
+    const y0 = height - panelH - 16;
+    ctx.save();
+    ctx.fillStyle = 'rgba(10,14,18,0.72)';
+    rr(ctx, x0, y0, panelW, panelH, 10);
+    ctx.fill();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#c8cdd4';
+    ctx.font = 'bold 13px Arial, sans-serif';
+    ctx.fillText('STANDINGS', x0 + 14, y0 + 22);
+    order.forEach((car, i) => {
+      const y = y0 + 34 + i * rowH + 14;
+      ctx.fillStyle = car.color;
+      ctx.fillRect(x0 + 14, y - 12, 12, 12);
+      ctx.fillStyle = car.isPlayer ? '#ffffff' : '#c8cdd4';
+      ctx.font = car.isPlayer ? 'bold 16px Arial, sans-serif' : '16px Arial, sans-serif';
+      ctx.fillText(`${i + 1}. ${car.name}`, x0 + 34, y);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#c8cdd4';
+      let gap = 'LEADER';
+      if (i > 0) {
+        const ahead = order[i - 1];
+        const seconds = (ahead.progress - car.progress) / Math.max(car.speed, 120);
+        gap = `+${seconds.toFixed(1)}s`;
+      }
+      ctx.fillText(gap, x0 + panelW - 14, y);
+      ctx.textAlign = 'left';
+    });
     ctx.restore();
   }
 
@@ -564,6 +610,13 @@ export function createRenderer(canvas) {
     const bh = 56;
     const bx = width / 2 - bw / 2;
     const by = py + ph - 78;
+    // A checkered strip above the button, so the finish reads as a finish.
+    const cell = 14;
+    const stripW = bw + 80;
+    for (let c = 0; c < Math.floor(stripW / cell); c += 1) {
+      ctx.fillStyle = c % 2 === 0 ? '#111111' : '#f5f5f5';
+      ctx.fillRect(bx - 40 + c * cell, by - 30, cell, cell);
+    }
     ctx.fillStyle = '#ff5a2a';
     rr(ctx, bx, by, bw, bh, 12);
     ctx.fill();
@@ -614,6 +667,16 @@ export function createRenderer(canvas) {
       ctx.lineTo(skid.x2, skid.y2);
       ctx.stroke();
     }
+    // Smoke and dust puffs, swelling and fading with age.
+    for (const p of race.particles ?? []) {
+      const t = p.age / p.life;
+      ctx.fillStyle = p.shade === DUST
+        ? `rgba(201,168,106,${0.5 * (1 - t)})`
+        : `rgba(232,232,232,${0.42 * (1 - t)})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * (1 + t * 1.6), 0, Math.PI * 2);
+      ctx.fill();
+    }
     // Rivals first, the player last so it sits on top in a pack.
     for (const car of raceOrder(race.cars)) {
       if (!car.isPlayer) drawCar(ctx, car);
@@ -624,6 +687,7 @@ export function createRenderer(canvas) {
     drawSpeedLines(race);
     if (screen !== SCREEN_TITLE) drawHud(race, view.bestLapMs);
     if (screen !== SCREEN_TITLE && screen !== SCREEN_RESULTS) drawMinimap(race);
+    if (screen === SCREEN_PLAY || screen === SCREEN_COUNTDOWN || screen === SCREEN_PAUSED) drawStandings(race);
 
     let button = null;
     if (screen === SCREEN_TITLE) button = drawTitle(race, view.bestLapMs);

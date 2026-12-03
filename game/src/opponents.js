@@ -33,12 +33,15 @@ export function driveAI(car, race, dt) {
   // The hairpins want a real brake, not a lift.
   if (turn > 1.1) targetSpeed = Math.min(targetSpeed, 300);
 
-  // Rubber band: keep the field close for the whole race.
+  // Rubber band: keep the field close for the whole race. A rival a long way
+  // behind the player finds extra pace, one a long way ahead loses some, so
+  // the pack stays a race instead of a parade — and the standings panel
+  // shows gaps in tenths, not seconds.
   const player = race.cars.find((c) => c.isPlayer);
   if (player) {
     const gap = player.progress - car.progress;
-    if (gap > 500) targetSpeed *= 1.07;
-    else if (gap < -500) targetSpeed *= 0.94;
+    if (gap > 350) targetSpeed *= 1.1;
+    else if (gap < -350) targetSpeed *= 0.9;
   }
 
   // Don't run into the car ahead: lift when a bumper is right in front.

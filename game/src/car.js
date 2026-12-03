@@ -6,6 +6,7 @@
 import { CAR, GRASS, LAPS, PLAYER, RIVALS, ROAD_DRAG } from './config.js';
 import { LENGTH, gridSlots, nearest } from './track.js';
 import { driveAI } from './opponents.js';
+import { DUST, SMOKE, makePuff, updateParticles } from './particles.js';
 
 export const EVENT_LAP = 1;
 export const EVENT_FINISH = 2;
@@ -31,6 +32,7 @@ export function createCar(def, slot) {
     speed: 0,
     steer: 0,
     slip: 0,
+    braking: false,
     offTrack: false,
     hint: 0,
     s: 0,
@@ -58,7 +60,7 @@ export function createRace() {
     // back row, and the first line crossing brings it to zero and starts lap 1.
     car.progress = near.s - LENGTH;
   }
-  return { cars, time: 0, over: false, skids: [] };
+  return { cars, time: 0, over: false, skids: [], particles: [] };
 }
 
 /** Put every car back on the grid and clear the race clock. */
@@ -68,6 +70,7 @@ export function resetRace(race) {
   race.time = 0;
   race.over = false;
   race.skids = [];
+  race.particles = [];
 }
 
 /** Signed smallest angle from a to b, in (-PI, PI]. */
@@ -127,6 +130,9 @@ export function stepCar(car, controls, dt, race) {
   const steerAuthority = Math.min(Math.abs(forward) / 240, 1) * (1 - 0.35 * Math.min(Math.abs(forward) / car.topSpeed, 1));
   car.angle += controls.steer * 2.7 * steerAuthority * dt * Math.sign(forward || 1);
   car.steer = controls.steer;
+  // The brake lights read while the driver is on the brakes and the car is
+  // still moving forward; reversing out of a spin shows no lights.
+  car.braking = controls.brake > 0 && forward > 40;
 
   // Grip: the nose turns, the velocity follows. Split the velocity into the
   // part along the new nose and the sideways slide, and let the grip eat the
@@ -171,6 +177,17 @@ export function stepCar(car, controls, dt, race) {
         y2: prevY - nfy * CAR.length * 0.42 + py * CAR.width * 0.36 * side,
         age: 0,
       });
+    }
+  }
+  // Smoke from a drifting tail, dust from a car off the asphalt: the drift
+  // and the scrape read without sound. One puff a step at most, per car.
+  if (race.particles && race.particles.length < 420) {
+    const bx = car.x - nfx * CAR.length * 0.42;
+    const by = car.y - nfy * CAR.length * 0.42;
+    if (drifting && Math.abs(car.slip) > 0.22) {
+      race.particles.push(makePuff(bx, by, -car.vx * 0.12, -car.vy * 0.12, SMOKE));
+    } else if (car.offTrack && car.speed > 150) {
+      race.particles.push(makePuff(bx, by, -car.vx * 0.08, -car.vy * 0.08, DUST));
     }
   }
 
@@ -236,6 +253,8 @@ export function stepRace(race, playerControls, dt) {
     race.skids[i].age += dt;
     if (race.skids[i].age > 4) race.skids.splice(i, 1);
   }
+  // Smoke and dust fade within a couple of seconds.
+  if (race.particles) updateParticles(race.particles, dt);
   if (race.cars.find((c) => c.isPlayer).finished) race.over = true;
   return events;
 }

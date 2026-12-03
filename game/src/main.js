@@ -4,7 +4,8 @@
 //
 // ?seed=N fixes the track decorations and the rivals' jitter. ?shot=start|
 // play|battle|end (with &seed=N) stages that scene instead of running the
-// loop, paints it twice and sets window.__shotReady for a screenshot.
+// loop, paints it until the camera has settled on the player, and sets
+// window.__shotReady for a screenshot.
 import { BEST_KEY, COUNTDOWN_SECONDS, LAPS, STEP } from './config.js';
 import { buildResults, createRace, EVENT_FINISH, EVENT_LAP, formatTime, resetRace, stepRace } from './car.js';
 import { ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
@@ -51,9 +52,11 @@ function runShot(name) {
   const results = scene.screen === SCREEN_RESULTS ? buildResults(race) : null;
   let painted = 0;
   function paint() {
-    renderer.draw({ race, screen: scene.screen, countdown: 'GO', countdownSec: 0, results, bestLapMs: best });
+    renderer.draw({ race, screen: scene.screen, countdown: scene.countdown ?? 'GO', countdownSec: scene.countdownSec ?? 0, results, bestLapMs: best });
     painted += 1;
-    if (painted < 2) requestAnimationFrame(paint);
+    // The camera eases toward the player, so paint enough frames for it to
+    // settle on the scene before the screenshot is taken.
+    if (painted < 40) requestAnimationFrame(paint);
     else window.__shotReady = true;
   }
   requestAnimationFrame(paint);

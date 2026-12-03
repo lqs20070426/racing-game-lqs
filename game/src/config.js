@@ -63,4 +63,4 @@ export const COUNTDOWN_SECONDS = 3;
 // Camera: base zoom and how much it pulls back at full speed. The zoom is
 // close enough that the four cars read as cars, wide enough to see the next
 // corner coming.
-export const CAMERA = { zoom: 0.68, zoomFast: 0.55, zoomTitle: 0.46 };
+export const CAMERA = { zoom: 0.72, zoomFast: 0.58, zoomTitle: 0.46 };
