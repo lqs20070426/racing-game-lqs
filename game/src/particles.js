@@ -15,7 +15,7 @@ export function makePuff(x, y, vx, vy, shade) {
     y,
     vx,
     vy,
-    r: 5 + Math.random() * 4,
+    r: 6 + Math.random() * 5,
     age: 0,
     life: 1.1 + Math.random() * 0.7,
     shade,

@@ -9,10 +9,11 @@
 // player's ember car carries a rear spoiler, Vex is a long-nose dart, Juno
 // a short hatch, Mira a wide glider with a roof fin.
 import { CAMERA, CAR, LAPS, TRACK_HALF, TRACK_WIDTH, WORLD } from './config.js';
-import { CENTRELINE, decorations, pointAt, startLine } from './track.js';
+import { CENTRELINE, decorations, nearest, pointAt, startLine } from './track.js';
 import { createRandom } from './random.js';
 import { formatTime, positionOf, raceOrder } from './car.js';
 import { DUST } from './particles.js';
+import { EMBER_COUNT, emberAt } from './embers.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_COUNTDOWN = 'countdown';
@@ -225,6 +226,22 @@ function paintTrack(random) {
   // Grandstands, tyre stacks and corner names sit on top of the grass.
   paintTrackside(ctx, decor, random);
 
+  // Ember blooms: little clusters of orange on the grass, so the circuit's
+  // name is in the ground as well as the air. Painted last, so the trees,
+  // stands and signs keep the places the seed already gave them.
+  const bloomColors = ['#ff7a2a', '#ffb02e', '#ff5a2a'];
+  for (let i = 0; i < 36; i += 1) {
+    const bx = random.range(80, WORLD.width - 80);
+    const by = random.range(80, WORLD.height - 80);
+    if (nearest(bx, by, 0).distance < TRACK_HALF + 60) continue;
+    for (let k = 0; k < 3; k += 1) {
+      ctx.fillStyle = bloomColors[Math.floor(random.next() * bloomColors.length)];
+      ctx.beginPath();
+      ctx.arc(bx + random.range(-9, 9), by + random.range(-9, 9), random.range(2, 4), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   return canvas;
 }
 
@@ -346,6 +363,13 @@ export function createRenderer(canvas) {
     ctx.strokeStyle = '#3a3f47';
     ctx.lineWidth = 3;
     ctx.stroke();
+    // A white ring where the start line is, so the map shows where a lap begins.
+    const start = pointAt(0);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(ox + start.x * scale, oy + start.y * scale, 5, 0, Math.PI * 2);
+    ctx.stroke();
     for (const car of race.cars) {
       ctx.fillStyle = car.color;
       ctx.beginPath();
@@ -456,6 +480,43 @@ export function createRenderer(canvas) {
       ctx.textAlign = 'center';
       ctx.fillText('OFF TRACK — SLOWING', width / 2, 44);
     }
+    ctx.restore();
+  }
+
+  /** The circuit's namesake: tiny glowing motes drifting over the world,
+   * drawn additively so they read as embers, not dust. */
+  function drawEmbers(race) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < EMBER_COUNT; i += 1) {
+      const e = emberAt(i, race.time);
+      ctx.fillStyle = `rgba(255,122,42,${0.16 * e.glow})`;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.r * 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255,176,46,${0.85 * e.glow})`;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** A gold shout when the player gains a place, fading over its last half
+   * second: an overtake the screenshots can catch and the driver can feel. */
+  function drawFlash(race) {
+    const flash = race.flash;
+    if (!flash) return;
+    const left = flash.until - race.time;
+    if (left <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, left / 0.5);
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 34px Arial, sans-serif';
+    ctx.fillStyle = '#ffd34d';
+    ctx.shadowColor = 'rgba(0,0,0,0.7)';
+    ctx.shadowBlur = 12;
+    ctx.fillText(flash.text, width / 2, 92);
     ctx.restore();
   }
 
@@ -574,7 +635,7 @@ export function createRenderer(canvas) {
     ctx.fillStyle = 'rgba(8,10,14,0.6)';
     ctx.fillRect(0, 0, width, height);
     const pw = 620;
-    const ph = 430;
+    const ph = 460;
     const px = width / 2 - pw / 2;
     const py = height / 2 - ph / 2;
     ctx.fillStyle = 'rgba(16,20,26,0.94)';
@@ -603,9 +664,14 @@ export function createRenderer(canvas) {
       ctx.textAlign = 'left';
       y += 36;
     }
+    // The fastest lap of the whole field gets its star, whoever set it.
+    const fastest = results.filter((r) => Number.isFinite(r.bestLap)).sort((a, b) => a.bestLap - b.bestLap)[0];
+    ctx.fillStyle = '#ffd34d';
+    ctx.font = 'bold 18px Arial, sans-serif';
+    if (fastest) ctx.fillText(`★ Fastest lap: ${fastest.name} — ${formatTime(fastest.bestLap)}`, px + 48, y + 8);
     ctx.fillStyle = '#c8cdd4';
     ctx.font = '18px Arial, sans-serif';
-    ctx.fillText(`Best lap: ${formatTime(bestLapMs)}`, px + 48, y + 8);
+    ctx.fillText(`Your best lap: ${formatTime(bestLapMs)}`, px + 48, y + 34);
     const bw = 280;
     const bh = 56;
     const bx = width / 2 - bw / 2;
@@ -658,9 +724,10 @@ export function createRenderer(canvas) {
     ctx.translate(-camX, -camY);
 
     ctx.drawImage(trackCanvas, 0, 0);
-    // Skid marks, fading with age.
+    // Skid marks, fading with age (they linger six seconds now, so a drift
+    // through a corner is still there to see on the next straight).
     for (const skid of race.skids) {
-      ctx.strokeStyle = `rgba(20,20,20,${0.55 * (1 - skid.age / 4)})`;
+      ctx.strokeStyle = `rgba(20,20,20,${0.55 * (1 - skid.age / 6)})`;
       ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.moveTo(skid.x1, skid.y1);
@@ -672,7 +739,7 @@ export function createRenderer(canvas) {
       const t = p.age / p.life;
       ctx.fillStyle = p.shade === DUST
         ? `rgba(201,168,106,${0.5 * (1 - t)})`
-        : `rgba(232,232,232,${0.42 * (1 - t)})`;
+        : `rgba(232,232,232,${0.5 * (1 - t)})`;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r * (1 + t * 1.6), 0, Math.PI * 2);
       ctx.fill();
@@ -682,12 +749,16 @@ export function createRenderer(canvas) {
       if (!car.isPlayer) drawCar(ctx, car);
     }
     drawCar(ctx, player);
+    // Embers drift over the track and the cars, so the circuit's name is
+    // visible in the air itself, not only on the gantry.
+    drawEmbers(race);
     ctx.restore();
 
     drawSpeedLines(race);
     if (screen !== SCREEN_TITLE) drawHud(race, view.bestLapMs);
     if (screen !== SCREEN_TITLE && screen !== SCREEN_RESULTS) drawMinimap(race);
     if (screen === SCREEN_PLAY || screen === SCREEN_COUNTDOWN || screen === SCREEN_PAUSED) drawStandings(race);
+    if (screen === SCREEN_PLAY) drawFlash(race);
 
     let button = null;
     if (screen === SCREEN_TITLE) button = drawTitle(race, view.bestLapMs);

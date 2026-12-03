@@ -60,7 +60,7 @@ export function createRace() {
     // back row, and the first line crossing brings it to zero and starts lap 1.
     car.progress = near.s - LENGTH;
   }
-  return { cars, time: 0, over: false, skids: [], particles: [] };
+  return { cars, time: 0, over: false, skids: [], particles: [], flash: null };
 }
 
 /** Put every car back on the grid and clear the race clock. */
@@ -243,15 +243,22 @@ export function positionOf(race, car) {
 export function stepRace(race, playerControls, dt) {
   race.time += dt;
   let events = 0;
+  const player = race.cars.find((c) => c.isPlayer);
+  const before = positionOf(race, player);
   for (const car of race.cars) {
     const controls = car.isPlayer ? playerControls : driveAI(car, race, dt);
     const e = stepCar(car, controls, dt, race);
     if (car.isPlayer) events |= e;
   }
-  // Skid marks fade out over four seconds.
+  // A place gained is worth a shout: the overtake flash the renderer draws.
+  const after = positionOf(race, player);
+  if (after < before) {
+    race.flash = { text: `OVERTAKE!  P${after}`, until: race.time + 2.2 };
+  }
+  // Skid marks fade out over six seconds.
   for (let i = race.skids.length - 1; i >= 0; i -= 1) {
     race.skids[i].age += dt;
-    if (race.skids[i].age > 4) race.skids.splice(i, 1);
+    if (race.skids[i].age > 6) race.skids.splice(i, 1);
   }
   // Smoke and dust fade within a couple of seconds.
   if (race.particles) updateParticles(race.particles, dt);
