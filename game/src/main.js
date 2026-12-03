@@ -51,7 +51,7 @@ function runShot(name) {
   const results = scene.screen === SCREEN_RESULTS ? buildResults(race) : null;
   let painted = 0;
   function paint() {
-    renderer.draw({ race, screen: scene.screen, countdown: 'GO', results, bestLapMs: best });
+    renderer.draw({ race, screen: scene.screen, countdown: 'GO', countdownSec: 0, results, bestLapMs: best });
     painted += 1;
     if (painted < 2) requestAnimationFrame(paint);
     else window.__shotReady = true;
@@ -168,7 +168,7 @@ function runGame() {
       accumulator = 0;
     }
     const countdownText = screen === SCREEN_COUNTDOWN ? (countdown > 0 ? String(Math.ceil(countdown)) : 'GO') : 'GO';
-    button = renderer.draw({ race, screen, countdown: countdownText, results, bestLapMs: best });
+    button = renderer.draw({ race, screen, countdown: countdownText, countdownSec: screen === SCREEN_COUNTDOWN ? countdown : 0, results, bestLapMs: best });
   }
 
   // Leaving the tab pauses a running race rather than letting it run unseen.

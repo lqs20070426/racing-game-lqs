@@ -203,7 +203,74 @@ export function decorations(random) {
       if (dx * dx + dy * dy < 1) inSand = true;
     }
     if (inSand) continue;
+    // Keep the trees out of the grandstands and off the painted corner
+    // names, so the stands and signs read clean.
+    let blocked = false;
+    for (const stand of grandstands()) {
+      if (x > stand.x - 24 && x < stand.x + stand.w + 24 && y > stand.y - 24 && y < stand.y + stand.h + 24) blocked = true;
+    }
+    for (const sign of cornerSigns()) {
+      if (Math.abs(x - sign.x) < 150 && Math.abs(y - sign.y) < 40) blocked = true;
+    }
+    if (blocked) continue;
     trees.push({ x, y, r: random.range(14, 26), shade: random.range(0, 1) });
   }
-  return { trees, sand };
+  return { trees, sand, stands: grandstands(), tyres: tyreStacks(), signs: cornerSigns() };
+}
+
+/**
+ * Grandstands along the main straight, on the outside of the track where the
+ * crowd can see the start line: long low blocks, clear of the asphalt by a
+ * wide margin so no stand ever touches the road.
+ */
+function grandstands() {
+  return [
+    { x: 640, y: 1710, w: 420, h: 64, rows: 3 },
+    { x: 1120, y: 1720, w: 380, h: 64, rows: 3 },
+    { x: 1560, y: 1670, w: 300, h: 56, rows: 2 },
+  ];
+}
+
+/**
+ * Tyre stacks guarding the outside of the two hairpins and the S-curve exit:
+ * each stack is a point on the grass just past the kerb, where a car that
+ * brakes too late would run wide.
+ */
+function tyreStacks() {
+  // Arc distances at the two hairpins and the S-curve exit, found from the
+  // control points: the bottom-left hairpin, the top-right hairpin and the
+  // fast right-hander that feeds the back straight.
+  const spots = [
+    { s: LENGTH * 0.03, side: 1 },
+    { s: LENGTH * 0.30, side: -1 },
+    { s: LENGTH * 0.52, side: 1 },
+    { s: LENGTH * 0.74, side: -1 },
+  ];
+  const stacks = [];
+  for (const spot of spots) {
+    const p = pointAt(spot.s);
+    const heading = tangentAt(spot.s);
+    const nx = -Math.sin(heading) * spot.side;
+    const ny = Math.cos(heading) * spot.side;
+    for (let k = -1; k <= 1; k += 1) {
+      stacks.push({
+        x: p.x + nx * (TRACK_HALF + 42) + Math.cos(heading) * k * 30,
+        y: p.y + ny * (TRACK_HALF + 42) + Math.sin(heading) * k * 30,
+        r: 13,
+      });
+    }
+  }
+  return stacks;
+}
+
+/**
+ * Painted corner names on the grass, so the track has places with names, not
+ * just bends: the hairpin, the S-curves and the straight the race starts on.
+ */
+function cornerSigns() {
+  return [
+    { x: 700, y: 1330, text: 'EMBER HAIRPIN' },
+    { x: 1180, y: 560, text: 'THE S-CURVES' },
+    { x: 1080, y: 1830, text: 'EMBER STRAIGHT' },
+  ];
 }

@@ -16,6 +16,8 @@ export function createCar(def, slot) {
     name: def.name,
     color: def.color,
     dark: def.dark,
+    shape: def.shape ?? 'ember',
+    corner: def.corner ?? 1,
     isPlayer: def.name === PLAYER.name,
     topSpeed: def.topSpeed,
     accel: def.accel,
@@ -250,18 +252,13 @@ export function formatTime(ms) {
 
 /** Race results once the player has finished: every car, ordered, with times. */
 export function buildResults(race) {
-  const player = race.cars.find((c) => c.isPlayer);
   const rows = raceOrder(race.cars).map((car, i) => {
     let time = car.finishTime * 1000;
-    let gap = '';
     if (!car.finished) {
       // Projected: the distance still to cover at the car's recent pace.
       const remaining = LAPS * LENGTH - car.progress;
       const pace = Math.max(car.speed, 120);
       time = race.time * 1000 + (remaining / pace) * 1000;
-      gap = `+${formatTime(time - player.finishTime * 1000)}`;
-    } else if (i > 0) {
-      gap = `+${formatTime(time - player.finishTime * 1000)}`;
     }
     return {
       position: i + 1,
@@ -269,9 +266,15 @@ export function buildResults(race) {
       color: car.color,
       isPlayer: car.isPlayer,
       time,
-      gap,
+      gap: '',
       bestLap: car.lapTimes.length > 0 ? Math.min(...car.lapTimes) * 1000 : Infinity,
     };
   });
+  // Every gap is measured against the winner, never against the player, so
+  // the row of a 2nd-placed player reads +0:01.519, not +0:00.000.
+  const winnerTime = rows[0].time;
+  for (const row of rows) {
+    if (row.position > 1) row.gap = `+${formatTime(row.time - winnerTime)}`;
+  }
   return rows;
 }

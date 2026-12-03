@@ -25,9 +25,11 @@ export function driveAI(car, race, dt) {
   let steer = angleDiff(car.angle, wantAngle) * 2.4;
   steer = Math.max(-1, Math.min(1, steer));
 
-  // Corner speed: the sharper the turn ahead, the slower the target.
+  // Corner speed: the sharper the turn ahead, the slower the target. Each
+  // rival brakes for corners its own way: Vex carries the most speed in,
+  // Mira the least, so the cars do not all drive the same line.
   const turn = turnAhead(car.s + 60, 300);
-  let targetSpeed = car.topSpeed * (1 - Math.min(turn / 1.5, 0.62));
+  let targetSpeed = car.topSpeed * (1 - Math.min(turn / 1.5, 0.62)) * (car.corner ?? 1);
   // The hairpins want a real brake, not a lift.
   if (turn > 1.1) targetSpeed = Math.min(targetSpeed, 300);
 
